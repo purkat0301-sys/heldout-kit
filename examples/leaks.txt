@@ -1,0 +1,2 @@
+test[0] ~ train[1]  exact  1.00
+test[1] ~ train[2]  near  0.88

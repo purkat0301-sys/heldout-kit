@@ -1,0 +1,12 @@
+class     precision  recall     f1  support
+account       0.690   0.690  0.690       29
+billing       0.667   0.588  0.625       17
+bug           0.706   0.750  0.727       16
+shipping      0.789   0.833  0.811       18
+macro         0.713   0.715  0.713       80
+weighted      0.710   0.713  0.711       80
+
+accuracy 0.713  95% interval [0.612, 0.812]  (2000 resamples, seed 1, n=80)
+macro-F1 0.713  95% interval [0.601, 0.807]
+pred_b.jsonl minus pred_a.jsonl: accuracy +0.213  95% interval [+0.112, +0.325]  better in 100% of resamples
+pred_b.jsonl minus pred_a.jsonl: macro-F1 +0.216  95% interval [+0.106, +0.328]  better in 100% of resamples

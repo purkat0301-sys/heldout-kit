@@ -1,0 +1,6 @@
+{
+  "shots": [
+    {"output": "docs/leaks.svg", "command": ["heldout-kit", "leaks", "examples/train.jsonl", "examples/test.jsonl"], "expect_exit": 1, "cols": 110},
+    {"output": "docs/score.svg", "command": ["heldout-kit", "score", "examples/gold.jsonl", "examples/pred_a.jsonl", "--id", "id", "--compare", "examples/pred_b.jsonl", "--seed", "1"], "expect_exit": 0, "cols": 130}
+  ]
+}
