@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 
-from .textnorm import jaccard, shingles, tokens
+from .textnorm import jaccard, shingles, units
 
 
 @dataclass(frozen=True)
@@ -16,16 +16,19 @@ class Leak:
     kind: str  # "exact" or "near"
 
 
-def find_leaks(train_texts: list[str], test_texts: list[str], k: int = 3, threshold: float = 0.8) -> list[Leak]:
-    """Every (test, train) pair whose normalised text is identical, or whose k-token shingle sets have
-    Jaccard similarity >= threshold. Texts with fewer than k tokens are compared on identical normalised
-    tokens only. Exact: no sampling and no hashing trade-offs, at the price of speed on huge, repetitive sets.
+def find_leaks(train_texts: list[str], test_texts: list[str], k: int = 3, threshold: float = 0.8,
+               unit: str = "word") -> list[Leak]:
+    """Every (test, train) pair whose normalised text is identical, or whose k-unit shingle sets have
+    Jaccard similarity >= threshold. unit="word" compares word tokens; unit="char" compares characters
+    with spaces and punctuation removed, for languages written without spaces. Texts with fewer than k
+    units are compared on identical normalised units only. Exact: no sampling and no hashing trade-offs,
+    at the price of speed on huge, repetitive sets.
     """
     if not 0 < threshold <= 1:
         raise ValueError("threshold must be in (0, 1]")
     if k < 1:
         raise ValueError("k must be at least 1")
-    train_tok = [tokens(t) for t in train_texts]
+    train_tok = [units(t, unit) for t in train_texts]
     train_sh = [shingles(t, k) for t in train_tok]
     by_text: dict[tuple[str, ...], list[int]] = defaultdict(list)
     index: dict[tuple[str, ...], list[int]] = defaultdict(list)
@@ -35,7 +38,7 @@ def find_leaks(train_texts: list[str], test_texts: list[str], k: int = 3, thresh
             index[s].append(i)
     out: list[Leak] = []
     for j, text in enumerate(test_texts):
-        tk = tokens(text)
+        tk = units(text, unit)
         sh = shingles(tk, k)
         seen: set[int] = set()
         for i in by_text.get(tuple(tk), []):
@@ -56,12 +59,13 @@ def find_leaks(train_texts: list[str], test_texts: list[str], k: int = 3, thresh
     return out
 
 
-def naive_leaks(train_texts: list[str], test_texts: list[str], k: int, threshold: float) -> set[tuple[int, int]]:
+def naive_leaks(train_texts: list[str], test_texts: list[str], k: int, threshold: float,
+                unit: str = "word") -> set[tuple[int, int]]:
     """Reference all-pairs version, used by tests."""
-    ts = [shingles(tokens(t), k) for t in train_texts]
-    es = [shingles(tokens(t), k) for t in test_texts]
-    tt = [tuple(tokens(t)) for t in train_texts]
-    et = [tuple(tokens(t)) for t in test_texts]
+    ts = [shingles(units(t, unit), k) for t in train_texts]
+    es = [shingles(units(t, unit), k) for t in test_texts]
+    tt = [tuple(units(t, unit)) for t in train_texts]
+    et = [tuple(units(t, unit)) for t in test_texts]
     res = set()
     for j in range(len(test_texts)):
         for i in range(len(train_texts)):

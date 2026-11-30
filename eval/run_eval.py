@@ -2,6 +2,7 @@
 
   python eval/run_eval.py metrics   --seed 1 --n 3000   per-class precision/recall/F1/support, macro, weighted, accuracy vs sklearn
   python eval/run_eval.py leaks     --seed 1 --n 300    near-duplicate pairs vs a sparse-matrix Jaccard built with sklearn's CountVectorizer
+  python eval/run_eval.py leaks-char --seed 1 --n 300   the same in character mode (Chinese / Japanese text) vs CountVectorizer(analyzer="char")
   python eval/run_eval.py bootstrap --seed 1 --n 30     95% intervals vs scipy.stats.bootstrap (statistical tolerance)
   python eval/run_eval.py split     --seed 1 --n 300    invariants only (no outside oracle exists for this one)
 
@@ -114,6 +115,74 @@ def leaks(seed: int, n: int) -> int:
     return 1 if corpora_diff else 0
 
 
+# CJK characters plus kana; generated text, not taken from any corpus
+CJK = [chr(c) for c in range(0x4e00, 0x4e00 + 120)] + [chr(c) for c in range(0x3042, 0x3042 + 30)]
+CJK_PUNCT = ["\u3002", "\uff0c", "\u3001", "\uff1f", " ", "!", ","]
+
+
+def _mutate_chars(rnd: random.Random, text: str) -> str:
+    c = list(text)
+    for _ in range(rnd.randint(0, 3)):
+        op = rnd.choice(["drop", "swap", "add", "punct", "latin"])
+        if op == "drop" and len(c) > 6:
+            c.pop(rnd.randrange(len(c)))
+        elif op == "swap":
+            c[rnd.randrange(len(c))] = rnd.choice(CJK)
+        elif op == "add":
+            c.insert(rnd.randrange(len(c) + 1), rnd.choice(CJK))
+        elif op == "punct":
+            c.insert(rnd.randrange(len(c) + 1), rnd.choice(CJK_PUNCT))
+        else:
+            c.insert(rnd.randrange(len(c) + 1), rnd.choice(["A", "b", "7"]))
+    return "".join(c)
+
+
+def leaks_char(seed: int, n: int) -> int:
+    import re
+
+    import numpy as np
+    from sklearn.feature_extraction.text import CountVectorizer
+
+    # sklearn's char analyzer keeps spaces and punctuation; strip them in its preprocessor so both sides compare letters and digits
+    strip = lambda t: re.sub(r"\W+", "", t.lower())
+    rnd = random.Random(seed)
+    pairs_total = pairs_diff = corpora_diff = planted = planted_found = 0
+    for _ in range(n):
+        k = rnd.choice([1, 2, 3, 4, 4, 5, 6])
+        thr = rnd.choice([0.5, 0.6, 0.7, 0.8, 0.9, 1.0])
+        make = lambda: "".join(rnd.choice(CJK + CJK_PUNCT[:2]) for _ in range(rnd.randint(1, 40)))
+        train = [make() for _ in range(rnd.randint(1, 40))]
+        test = []
+        for _ in range(rnd.randint(1, 30)):
+            if rnd.random() < 0.5:
+                test.append(_mutate_chars(rnd, rnd.choice(train)))
+                planted += 1
+            else:
+                test.append(make())
+        mine = {(x.test_index, x.train_index) for x in find_leaks(train, test, k, thr, "char")}
+        cv = CountVectorizer(analyzer="char", preprocessor=strip, ngram_range=(k, k), binary=True)
+        cv.fit(train + test)
+        a, b = cv.transform(test), cv.transform(train)
+        inter = (a @ b.T).toarray()
+        sa = np.asarray(a.sum(axis=1)).ravel()
+        sb = np.asarray(b.sum(axis=1)).ravel()
+        union = sa[:, None] + sb[None, :] - inter
+        with np.errstate(divide="ignore", invalid="ignore"):
+            jac = np.where(union > 0, inter / union, 0.0)
+        ok = (sa[:, None] > 0) & (sb[None, :] > 0)
+        theirs = {(int(i), int(j)) for i, j in zip(*np.nonzero((jac >= thr) & ok))}
+        tt, bt = [strip(t) for t in test], [strip(t) for t in train]
+        theirs |= {(j, i) for j, x in enumerate(tt) for i, y in enumerate(bt) if x == y}
+        pairs_total += len(theirs)
+        planted_found += len({j for j, _ in mine})
+        if mine != theirs:
+            corpora_diff += 1
+            pairs_diff += len(mine ^ theirs)
+    print(f"corpora: {n} (seed {seed}); reference pairs: {pairs_total}; test rows with a match found: {planted_found} (planted copies: {planted}); "
+          f"corpora with a different pair set: {corpora_diff}; differing pairs: {pairs_diff}")
+    return 1 if corpora_diff else 0
+
+
 def boot(seed: int, n: int) -> int:
     import numpy as np
     from scipy.stats import bootstrap as sp_boot
@@ -164,11 +233,11 @@ def split(seed: int, n: int) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["metrics", "leaks", "bootstrap", "split"])
+    ap.add_argument("what", choices=["metrics", "leaks", "leaks-char", "bootstrap", "split"])
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--n", type=int, default=200)
     a = ap.parse_args()
-    return {"metrics": metrics, "leaks": leaks, "bootstrap": boot, "split": split}[a.what](a.seed, a.n)
+    return {"metrics": metrics, "leaks": leaks, "leaks-char": leaks_char, "bootstrap": boot, "split": split}[a.what](a.seed, a.n)
 
 
 if __name__ == "__main__":
