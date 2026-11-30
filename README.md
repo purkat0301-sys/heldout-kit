@@ -40,6 +40,7 @@ Input is JSONL, a JSON list, CSV or TSV (by file extension). Fields are dotted p
 ## What it does
 
 - **leaks**: a test row is flagged if its normalised tokens (Unicode NFKC, case-folded, letters and digits) are identical to a training row, or if the Jaccard similarity of their 3-token shingles is at least 0.8 (`--k`, `--threshold`). The search is exact, not sampled. Exit code 1 when something matches.
+- **Chinese, Japanese, Thai**: these are written without spaces, so word tokens do not work. `--unit auto` (the default) switches to **character 4-grams** when at least 30% of the letters are in such scripts; `--unit char` or `--unit word` forces a mode. In character mode, spaces and punctuation are ignored.
 - **split**: a row goes to train, dev or test by hashing its group key with the seed, so rows of one group (a thread, a document, a customer) never straddle the split, and rows added later never move earlier ones.
 - **score**: per-class precision, recall, F1 and support, macro and weighted averages and accuracy, as scikit-learn defines them (a class that is never predicted scores 0). Percentile bootstrap intervals for accuracy and macro-F1 (2,000 resamples, seeded). `--compare` resamples the same rows for two systems and reports the difference with its interval and the share of resamples where the second is better.
 
@@ -50,14 +51,15 @@ Input is JSONL, a JSON list, CSV or TSV (by file extension). Fields are dotted p
 [docs/EVAL.md](docs/EVAL.md) has the numbers, produced against scikit-learn and SciPy.
 
 - Per-class table, macro, weighted and accuracy: **0 of 3,000** random label sets differ from scikit-learn (64,300 numbers).
-- Near-duplicate pairs: **0 of 300** random corpora differ from a sparse-matrix Jaccard built with scikit-learn's vectorizer.
+- Near-duplicate pairs: **0 of 300** random corpora differ from a sparse-matrix Jaccard built with scikit-learn's vectorizer, in word mode and again in character mode (generated CJK and kana text).
 - Bootstrap intervals agree with `scipy.stats.bootstrap` to within 0.015 on accuracy and 0.006 on macro-F1 over 30 datasets (both are random, so not identical).
 - The split has no outside oracle; only invariants were checked (no group in two parts, stable when rows are added, right proportion).
-- The harness is not blind: three deliberate bugs were flagged (27 of 300 corpora, 2,773 and 1,923 of 3,000 datasets). 46 unit tests, on Python 3.10 to 3.13.
+- The harness is not blind: deliberate bugs were flagged (27 of 300 corpora in word mode and 24 of 300 in character mode, 2,773 and 1,923 of 3,000 datasets). 57 unit tests, on Python 3.10 to 3.13.
 
 ## Limits
 
-- Token overlap only. A paraphrase or a translation of a training row is **not** found at the default threshold; in the example the question about Sweden is a rewording of one about Norway and is not flagged. It is a floor for contamination, not proof that a test set is clean, and it says nothing about what a language model saw in pre-training.
+- Token or character overlap only. A paraphrase or a translation of a training row is **not** found at the default threshold; in the example the question about Sweden is a rewording of one about Norway and is not flagged. It is a floor for contamination, not proof that a test set is clean, and it says nothing about what a language model saw in pre-training.
+- The 30% switch and the default of 4 characters are reasoned defaults, not tuned on labelled data; check with `--unit` and `--k` on your own data. Korean uses spaces and stays in word mode.
 - It is exact but not fast on very repetitive text (a shingle in most training rows makes each test row compare with most of them).
 - The bootstrap treats rows as independent. If rows come in groups, split by group first and be careful reading intervals from correlated rows.
 - Binary and multi-class labels. No multi-label, no regression metrics, no ranking metrics.

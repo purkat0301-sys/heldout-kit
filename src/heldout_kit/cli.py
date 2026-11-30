@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import __version__
 from .leaks import find_leaks
+from .textnorm import DEFAULT_K, choose_unit, no_space_share
 from .records import InputError, get, read_records, text_of, write_jsonl
 from .score import bootstrap, paired_bootstrap, report
 from .split import assign
@@ -51,7 +52,14 @@ def cmd_leaks(a: argparse.Namespace) -> int:
     et = [text_of(r, fields) for r in test]
     if not any(et) or not any(tt):
         raise InputError(f"no text found in field(s) {', '.join(fields)}")
-    leaks = find_leaks(tt, et, a.k, a.threshold)
+    unit = a.unit
+    if unit == "auto":
+        share = no_space_share(tt + et)
+        unit = choose_unit(tt + et)
+        if unit == "char":  # word mode is the long-standing behaviour; only announce the switch
+            print(f"unit: char (auto: {share:.0%} of letters are in scripts written without spaces; --unit word to override)", file=sys.stderr)
+    k = a.k or DEFAULT_K[unit]
+    leaks = find_leaks(tt, et, k, a.threshold, unit)
     hit = {x.test_index for x in leaks}
     exact = {x.test_index for x in leaks if x.kind == "exact"}
     if a.format == "json":
@@ -171,7 +179,9 @@ def main(argv: list[str] | None = None) -> int:
     lk.add_argument("train")
     lk.add_argument("test")
     lk.add_argument("--field", action="append", help="text field (dotted path); repeat to join several (default: text)")
-    lk.add_argument("--k", type=_pos, default=3, help="shingle size in tokens (default 3)")
+    lk.add_argument("--unit", choices=["auto", "word", "char"], default="auto",
+                    help="compare word tokens, or characters for Chinese / Japanese / Thai text (default auto: char when at least 30%% of letters are in such scripts)")
+    lk.add_argument("--k", type=_pos, default=None, help="shingle size: tokens in word mode (default 3), characters in char mode (default 4)")
     lk.add_argument("--threshold", type=_sim, default=0.8, help="Jaccard similarity that counts as a near-duplicate (default 0.8)")
     lk.add_argument("--format", choices=["text", "json"], default="text")
     lk.add_argument("--limit", type=_pos, default=50, help="pairs to print in text mode")

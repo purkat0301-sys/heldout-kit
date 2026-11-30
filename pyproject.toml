@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "heldout-kit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Keep an evaluation set clean and score it honestly: find train/test near-duplicates, split by group deterministically, and report precision/recall/F1 with bootstrap confidence intervals. Zero dependencies."
 readme = "README.md"
 license = { file = "LICENSE" }

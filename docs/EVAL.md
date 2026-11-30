@@ -22,6 +22,16 @@ corpora: 300 (seed 1); reference pairs: 1368; test rows with a match found: 1365
 
 Both implementations lower-case and split on `\w+`. They differ in two respects that the generated text avoids: this tool also applies Unicode NFKC and `casefold()` (so full-width letters and `ß` normalise), scikit-learn does not. Texts are the same in both, so these cases are not compared.
 
+## 2b. Character mode vs a character-level sparse-matrix Jaccard
+
+Added 2026-11-30. Same design as section 2 in `--unit char` mode: random corpora of generated text from 120 CJK characters and 30 kana (1 to 40 training texts, 1 to 30 test texts, half of the test texts being a copy of a training text with 0 to 3 edits: a character dropped, swapped or added, punctuation or a space inserted, a Latin letter or digit inserted), character shingle size k from 1 to 6, threshold from 0.5 to 1.0. The reference is `CountVectorizer(analyzer="char", ngram_range=(k, k), binary=True)` with a preprocessor that lower-cases and drops everything that is not a letter, digit or underscore, so both sides compare the same characters.
+
+```
+corpora: 300 (seed 1); reference pairs: 1259; test rows with a match found: 1259 (planted copies: 2235); corpora with a different pair set: 0; differing pairs: 0
+```
+
+As in section 2, this checks the shingling, the inverted index and the Jaccard arithmetic against an independent implementation; it is not a recall figure. Making the threshold exclusive (`>` instead of `>=`) changes the pair set in 24 of the 300 corpora (26 pairs), so the comparison would catch that bug. The rule that picks character mode automatically (30% of letters in scripts written without spaces) has no outside oracle and was not measured.
+
 ## 3. Bootstrap intervals vs scipy.stats.bootstrap
 
 30 random label sets (2 to 5 classes, 60 to 300 rows), 4000 resamples for each side, percentile method, 95%. The interval endpoints of accuracy and macro-F1 are compared with SciPy's (which uses `f1_score`). Resampling is random on both sides, so the numbers cannot match exactly; the tolerance is 0.03.
